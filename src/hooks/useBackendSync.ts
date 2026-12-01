@@ -40,44 +40,90 @@ export function useBackendSync() {
     }
 
     let cancelled = false
+    const maxAttempts = 3
 
     async function loadCatalog() {
       setCatalogReady(false)
       setCatalogError(null)
-      try {
-        const [branches, commodities, vendorBundle, products] = await Promise.all([
-          fetchBranches(),
-          fetchCommodities(),
-          fetchVendors(),
-          fetchProducts(),
-        ])
-        if (cancelled) return
 
-        useBranchStore.setState({ branches })
-        useCommodityStore.setState({ commodities })
-        useVendorStore.setState({ vendors: vendorBundle.vendors })
-        useVendorUserStore.setState((state) => {
-          const byId = new Map(state.users.map((u) => [u.id, u]))
-          for (const owner of vendorBundle.owners) {
-            byId.set(owner.id, { ...byId.get(owner.id), ...owner, password: '' })
+      let lastMessage = 'Unable to load catalog from the API.'
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        if (cancelled) return
+        try {
+          const [branches, commodities, vendorBundle, products] =
+            await Promise.all([
+              fetchBranches(),
+              fetchCommodities(),
+              fetchVendors(),
+              fetchProducts(),
+            ])
+
+          // Always hydrate global stores. StrictMode remounts cancel the first
+          // effect; discarding a successful fetch left every data page empty
+          // until a full browser refresh.
+          useBranchStore.setState({ branches })
+          useCommodityStore.setState({ commodities })
+          useVendorStore.setState({ vendors: vendorBundle.vendors })
+          useVendorUserStore.setState((state) => {
+            const byId = new Map(state.users.map((u) => [u.id, u]))
+            for (const owner of vendorBundle.owners) {
+              byId.set(owner.id, {
+                ...byId.get(owner.id),
+                ...owner,
+                password: '',
+              })
+            }
+            return { users: [...byId.values()] }
+          })
+          useProductStore.setState({ products })
+
+          // If the user already signed in before the catalog finished, lock the
+          // workspace to their own stores now (not another vendor's).
+          const signedIn = useAuthStore.getState().user
+          if (signedIn?.role === 'vendor') {
+            const ownedIds =
+              signedIn.ownedVendorIds?.length > 0
+                ? signedIn.ownedVendorIds
+                : vendorBundle.vendors
+                    .filter((v) => v.ownerUserId === signedIn.id)
+                    .map((v) => v.id)
+            if (ownedIds.length > 0) {
+              useVendorStore.setState((state) => ({
+                vendors: state.vendors.map((v) =>
+                  ownedIds.includes(v.id)
+                    ? { ...v, ownerUserId: signedIn.id }
+                    : v,
+                ),
+              }))
+            }
+            useSessionStore.setState({ activeVendorId: ownedIds[0] ?? '' })
           }
-          return { users: [...byId.values()] }
-        })
-        useProductStore.setState({ products })
 
-        // The active store is chosen from the signed-in user's own stores in
-        // loadPrivate. Never fall back to another vendor's store here.
-        setCatalogReady(true)
-      } catch (error) {
-        if (cancelled) return
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Unable to load catalog from the API.'
-        setCatalogError(message)
-        setCatalogReady(true)
-        toast.error(`Backend: ${message}`)
+          if (!cancelled) {
+            setCatalogError(null)
+            setCatalogReady(true)
+          }
+          return
+        } catch (error) {
+          lastMessage =
+            error instanceof Error
+              ? error.message
+              : 'Unable to load catalog from the API.'
+          if (cancelled) return
+          if (attempt < maxAttempts) {
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, 400 * attempt),
+            )
+          }
+        }
       }
+
+      if (cancelled) return
+      setCatalogError(lastMessage)
+      // Keep the shell open so the user can retry with a refresh, but toast
+      // makes the empty catalog obvious instead of a silent blank page.
+      setCatalogReady(true)
+      toast.error(`Backend: ${lastMessage}`)
     }
 
     void loadCatalog()
@@ -125,7 +171,7 @@ export function useBackendSync() {
 
       try {
         const orders = await fetchOrders()
-        if (cancelled) return
+        // Apply even if this effect was cleaned up — next mount can reuse it.
         useOrderStore.setState({ orders })
       } catch {
         // Orders endpoint may be restricted for this role.
@@ -134,9 +180,7 @@ export function useBackendSync() {
       try {
         if (user!.role === 'lgu-admin') {
           const history = await fetchPriceHistory()
-          if (!cancelled) {
-            useCommodityStore.setState({ priceHistory: history })
-          }
+          useCommodityStore.setState({ priceHistory: history })
         }
       } catch {
         // Price history is LGU-only.
@@ -153,13 +197,13 @@ export function useBackendSync() {
             fetchChatThreads(),
             fetchChatMessages(),
           ])
-          if (!cancelled) {
-            useChatStore.setState({ threads, messages })
-          }
+          useChatStore.setState({ threads, messages })
         }
       } catch {
         // Chat may be unavailable for this session.
       }
+
+      if (cancelled) return
     }
 
     void loadPrivate()
