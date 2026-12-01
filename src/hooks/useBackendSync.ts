@@ -65,16 +65,8 @@ export function useBackendSync() {
         })
         useProductStore.setState({ products })
 
-        const session = useSessionStore.getState()
-        if (
-          !vendorBundle.vendors.some((v) => v.id === session.activeVendorId) &&
-          vendorBundle.vendors[0]
-        ) {
-          useSessionStore.setState({
-            activeVendorId: vendorBundle.vendors[0].id,
-          })
-        }
-
+        // The active store is chosen from the signed-in user's own stores in
+        // loadPrivate. Never fall back to another vendor's store here.
         setCatalogReady(true)
       } catch (error) {
         if (cancelled) return
@@ -125,22 +117,16 @@ export function useBackendSync() {
                 : v,
             ),
           }))
-          useSessionStore.setState({ activeVendorId: ownedIds[0] })
         }
+        // Empty string when the vendor has no store yet; the layout shows a
+        // "no store assigned" screen in that case.
+        useSessionStore.setState({ activeVendorId: ownedIds[0] ?? '' })
       }
 
       try {
         const orders = await fetchOrders()
         if (cancelled) return
         useOrderStore.setState({ orders })
-
-        if (
-          user!.role === 'vendor' &&
-          !(user!.ownedVendorIds?.length > 0) &&
-          orders[0]?.vendorId
-        ) {
-          useSessionStore.setState({ activeVendorId: orders[0].vendorId })
-        }
       } catch {
         // Orders endpoint may be restricted for this role.
       }

@@ -33,6 +33,7 @@ import { useChatStore } from '@/stores/chat-store'
 import { useSessionStore } from '@/stores/session-reset-store'
 import { useOrderStore } from '@/stores/order-store'
 import { useVendorStore } from '@/stores/vendor-store'
+import { NoStoreAssigned } from './NoStoreAssigned'
 import { VendorSidebar } from './VendorSidebar'
 
 function StoreStatusPill({ className }: { className?: string }) {
@@ -284,9 +285,15 @@ export function VendorLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const logout = useAuthStore((s) => s.logout)
+  const user = useAuthStore((s) => s.user)
   const activeVendorId = useSessionStore((s) => s.activeVendorId)
   const vendorName = useVendorStore(
     (s) => s.vendors.find((v) => v.id === activeVendorId)?.name,
+  )
+  const ownsStore = useVendorStore(
+    (s) =>
+      (user?.ownedVendorIds?.length ?? 0) > 0 ||
+      (user ? s.vendors.some((v) => v.ownerUserId === user.id) : false),
   )
   // Poll while the vendor workspace is open so new orders/chats show up live.
   useOrdersLiveSync({ intervalMs: 4_000 })
@@ -300,6 +307,11 @@ export function VendorLayout() {
     logout()
     toast.success('Signed out')
     navigate('/login', { replace: true })
+  }
+
+  // A vendor account with no assigned store must not see any store's data.
+  if (user?.role === 'vendor' && !ownsStore) {
+    return <NoStoreAssigned onSignOut={handleSignOut} />
   }
 
   return (
