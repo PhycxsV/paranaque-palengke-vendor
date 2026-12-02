@@ -316,6 +316,8 @@ export default function VendorProductsPage() {
         description: prev.description || commodity.description,
         category: commodity.category,
         unit: defaultUnit,
+        // Weight and price are required before create/save.
+        weightKg: prev.weightKg > 0 ? prev.weightKg : defaultUnit === 'kg' ? 1 : prev.weightKg,
         vendorPrice:
           prev.vendorPrice > 0
             ? prev.vendorPrice
@@ -325,7 +327,12 @@ export default function VendorProductsPage() {
         imageUrl: prev.imageUrl || commodity.imageUrl,
       }))
     }
-    setErrors((prev) => ({ ...prev, commodityId: undefined, vendorPrice: undefined }))
+    setErrors((prev) => ({
+      ...prev,
+      commodityId: undefined,
+      vendorPrice: undefined,
+      weightKg: undefined,
+    }))
   }
 
   const handleAdd = async () => {
@@ -414,6 +421,14 @@ export default function VendorProductsPage() {
     : null
 
   const isEditing = editProduct !== null
+  // Block create/save until required weight and price are filled and valid.
+  const canSaveProduct =
+    Boolean(form.commodityId || isEditing) &&
+    Number.isFinite(form.weightKg) &&
+    form.weightKg > 0 &&
+    Number.isFinite(form.vendorPrice) &&
+    form.vendorPrice > 0 &&
+    !livePriceMessage
 
   const formFields = (
     <div className="grid gap-4">
@@ -476,7 +491,7 @@ export default function VendorProductsPage() {
       <FormSection title="Price & stock">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="grid gap-1.5 sm:col-span-1">
-            <Label htmlFor="pf-price">Your price</Label>
+            <Label htmlFor="pf-price">Your price *</Label>
             <div className="relative">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">
                 ₱
@@ -491,6 +506,7 @@ export default function VendorProductsPage() {
                 onChange={(e) =>
                   updateField('vendorPrice', parseFloat(e.target.value) || 0)
                 }
+                required
               />
             </div>
           </div>
@@ -498,7 +514,13 @@ export default function VendorProductsPage() {
             <Label>Unit</Label>
             <Select
               value={form.unit}
-              onValueChange={(v) => updateField('unit', v as ProductUnit)}
+              onValueChange={(v) => {
+                const nextUnit = v as ProductUnit
+                updateField('unit', nextUnit)
+                if (nextUnit === 'kg' && !(form.weightKg > 0)) {
+                  updateField('weightKg', 1)
+                }
+              }}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -886,7 +908,8 @@ export default function VendorProductsPage() {
           <DialogHeader>
             <DialogTitle>Add product</DialogTitle>
             <DialogDescription>
-              Choose an LGU commodity, then set your own price and stock.
+              Choose an LGU commodity, then set your price and weight per unit
+              (both required) before creating the product.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>{formFields}</DialogBody>
@@ -894,7 +917,9 @@ export default function VendorProductsPage() {
             <DialogClose asChild>
               <Button variant="outline">Cancel</Button>
             </DialogClose>
-            <Button onClick={handleAdd}>Add product</Button>
+            <Button onClick={handleAdd} disabled={!canSaveProduct}>
+              Add product
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -910,7 +935,8 @@ export default function VendorProductsPage() {
           <DialogHeader>
             <DialogTitle>Edit {editProduct?.name ?? 'product'}</DialogTitle>
             <DialogDescription>
-              Update your price, stock and availability.
+              Update your price, weight, stock and availability. Price and
+              weight are required.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>{formFields}</DialogBody>
@@ -918,7 +944,9 @@ export default function VendorProductsPage() {
             <Button variant="outline" onClick={() => setEditProduct(null)}>
               Cancel
             </Button>
-            <Button onClick={handleEdit}>Save changes</Button>
+            <Button onClick={handleEdit} disabled={!canSaveProduct}>
+              Save changes
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
