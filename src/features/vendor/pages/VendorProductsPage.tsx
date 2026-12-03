@@ -88,8 +88,8 @@ function validateForm(
   if (!Number.isFinite(form.weightKg) || form.weightKg <= 0) {
     errors.weightKg = 'Enter the weight per unit in kg (greater than 0).'
   }
-  if (!VENDOR_STOCK_UNITS.includes(form.unit as 'kg' | 'piece')) {
-    errors.unit = 'Unit must be kg or pcs'
+  if (!VENDOR_STOCK_UNITS.includes(form.unit)) {
+    errors.unit = 'Select a valid unit.'
   }
   if (commodity) {
     const rangeMsg = getPriceRangeMessage(form.vendorPrice, commodity)
@@ -304,9 +304,7 @@ export default function VendorProductsPage() {
   const selectCommodity = (commodityId: string) => {
     const commodity = activeCommodities.find((c) => c.id === commodityId)
     if (commodity) {
-      const defaultUnit = VENDOR_STOCK_UNITS.includes(
-        commodity.unit as 'kg' | 'piece',
-      )
+      const defaultUnit = VENDOR_STOCK_UNITS.includes(commodity.unit)
         ? commodity.unit
         : 'kg'
       setForm((prev) => ({
