@@ -1,12 +1,14 @@
 import type { DeliveryStatus } from '@/types'
 
-/** Canonical Keri delivery steps (after payment confirm). */
+/** Canonical Keri delivery steps (after payment confirm). Happy path only. */
 export const DELIVERY_FLOW: DeliveryStatus[] = [
   'packing',
   'ready_for_keri',
   'out_for_delivery',
   'delivered',
 ]
+
+const TERMINAL_STATUSES: DeliveryStatus[] = ['cancelled', 'returned']
 
 /**
  * Normalize persisted / legacy delivery status.
@@ -20,16 +22,22 @@ export function normalizeDeliveryStatus(
     status === 'packing' ||
     status === 'ready_for_keri' ||
     status === 'out_for_delivery' ||
-    status === 'delivered'
+    status === 'delivered' ||
+    status === 'cancelled' ||
+    status === 'returned'
   ) {
     return status
   }
   return 'packing'
 }
 
+export function isTerminalDeliveryStatus(status: DeliveryStatus): boolean {
+  return TERMINAL_STATUSES.includes(status)
+}
+
 /**
  * Vendor-only advance action. After Ready for Keri, out_for_delivery /
- * delivered come from the Keri webhook — vendors cannot push those.
+ * delivered / cancelled / returned come from the Keri webhook.
  */
 export function nextDeliveryActionLabel(status: DeliveryStatus): string | null {
   if (status === 'packing') return 'Mark ready for Keri'

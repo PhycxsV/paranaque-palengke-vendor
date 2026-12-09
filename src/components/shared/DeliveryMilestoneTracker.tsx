@@ -1,7 +1,11 @@
-import { Check, Package, PackageCheck, Truck } from 'lucide-react'
+import { Check, Package, PackageCheck, PackageX, RotateCcw, Truck } from 'lucide-react'
 import { ProofOfDeliveryButton } from '@/components/shared/ProofOfDeliveryButton'
-import { DELIVERY_MILESTONES } from '@/constants'
-import { DELIVERY_FLOW, normalizeDeliveryStatus } from '@/lib/delivery'
+import { DELIVERY_MILESTONES, DELIVERY_STATUS_LABELS } from '@/constants'
+import {
+  DELIVERY_FLOW,
+  isTerminalDeliveryStatus,
+  normalizeDeliveryStatus,
+} from '@/lib/delivery'
 import { cn } from '@/lib/utils'
 import type { DeliveryStatus } from '@/types'
 
@@ -29,6 +33,44 @@ export function DeliveryMilestoneTracker({
   className,
 }: DeliveryMilestoneTrackerProps) {
   const status = normalizeDeliveryStatus(deliveryStatus)
+
+  if (isTerminalDeliveryStatus(status)) {
+    const isReturned = status === 'returned'
+    const Icon = isReturned ? RotateCcw : PackageX
+    return (
+      <section
+        className={cn(
+          'relative overflow-hidden rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-soft)] sm:p-6',
+          className,
+        )}
+      >
+        <span className="brand-ribbon absolute inset-x-0 top-0 h-1" aria-hidden />
+        <div className="flex items-start gap-3">
+          <span
+            className={cn(
+              'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1',
+              isReturned
+                ? 'bg-amber-50 text-amber-800 ring-amber-200'
+                : 'bg-red-50 text-red-700 ring-red-200',
+            )}
+          >
+            <Icon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-primary-deep">
+              {DELIVERY_STATUS_LABELS[status]}
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              {isReturned
+                ? 'Keri marked this delivery as returned. Contact support or the vendor if you need help with a redelivery.'
+                : 'Keri cancelled this delivery. Your order is no longer out for delivery.'}
+            </p>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   const current = stepIndex(status)
   const showPod = status === 'delivered' && Boolean(podUrl?.trim())
 
@@ -53,7 +95,7 @@ export function DeliveryMilestoneTracker({
 
       <ol className="relative space-y-0">
         {DELIVERY_MILESTONES.map((milestone, index) => {
-          const Icon = ICONS[milestone.id]
+          const Icon = ICONS[milestone.id as keyof typeof ICONS]
           const done = index < current
           const active = index === current
           const upcoming = index > current

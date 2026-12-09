@@ -47,6 +47,8 @@ export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   ready_for_keri: 'Ready for Keri',
   out_for_delivery: 'Out for delivery',
   delivered: 'Delivered',
+  cancelled: 'Delivery cancelled',
+  returned: 'Returned',
 }
 
 /** Visual milestones for Keri delivery after payment is confirmed. */
